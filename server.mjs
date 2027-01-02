@@ -156,6 +156,18 @@ export function loadConfig(file) {
   return c;
 }
 
+// tick(missing(), away) every `every` ms; away: how long the server itself did not run since the last one (a
+// busy drive, a sleeping computer), by the clock the beats are kept in: a monotonic one may stand still in a sleep.
+export function ticker(tick, { every = 5_000, now = Date.now, missing = () => [] } = {}) {
+  let last = now();
+  return setInterval(() => {
+    const t = now();
+    const away = t - last - every;
+    last = t;
+    tick(missing(), away);
+  }, every);
+}
+
 // Each time the event loop could not run for over `over` ms, one line: how long, and the requests under
 // way (#231). After the stall: nothing runs during one.
 export function stallWatch({ over = 2_000, every = 500, log = console.log, inFlight = () => [] } = {}) {
@@ -285,7 +297,7 @@ export function createServer({ data, config, now = Date.now, keeper = false, log
       throw e;
     }
   };
-  let serverStart = now(); // and, while an address of its own is missing, the last tick (#418)
+  let serverStart = now(); // and, while an address of its own is missing, the last tick (#418); and when it last came back from standing still itself
   let notThere = null; // those addresses, for jobq status
   const alertFile = path.join(data, 'alert.txt');
   const alert = alerter({ now, say: log, where: () => (fs.existsSync(alertFile) ? fs.readFileSync(alertFile, 'utf8').trim() : null) });
@@ -1387,10 +1399,12 @@ export function createServer({ data, config, now = Date.now, keeper = false, log
 
   // Every 5 s: silent machines, jobs past their max time, the keeper.
   // missing: the server's addresses that are not there. It hears no machine that comes by one of
-  // them, so nobody's silence counts until all are (#418).
-  function tick(missing = []) {
+  // them, so nobody's silence counts until all are (#418). away: how long the server itself stood still
+  // before this tick. The beats of that time are not read yet, so each machine gets its 90 s anew;
+  // a shorter one cannot use them up.
+  function tick(missing = [], away = 0) {
     const t = now();
-    if (missing.length) serverStart = t;
+    if (missing.length || away >= ONLINE) serverStart = t;
     notThere = missing.length ? { addresses: missing, since: notThere?.since ?? t } : null;
     alert.look(stands(t), open);
     tx(() => {
@@ -1705,6 +1719,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const [host, port] = a.split(':');
     return { host, port, server: listenOn(i === 0 ? q.server : httpServer(q.handler), Number(port), host) };
   });
-  setInterval(() => q.tick(missing(servers)), 5_000);
+  ticker(q.tick, { missing: () => missing(servers) });
   stallWatch({ inFlight: q.inFlight });
 }

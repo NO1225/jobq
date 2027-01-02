@@ -191,6 +191,36 @@ test('a machine the server cannot hear yet is not silent: its 90 s start when ev
   assert.deepEqual([(await w.job(id)).state, (await w.job(id)).losses], ['queued', 1]);
 });
 
+// The server itself can stand still (a busy drive, a sleeping computer). Its next tick comes before the
+// beats that waited meanwhile: it may not take its own silence for the machines'.
+test('the server stood still for 91 s: a running job keeps its attempt, and a machine is silent only 90 s after that', async (t) => {
+  const w = await world(t);
+  await w.on('m1');
+  const id = (await w.submit()).json.id;
+  await w.claim('m1');
+  w.T += 91 * SEC;
+  w.q.tick([], 86 * SEC);
+  let j = await w.job(id);
+  assert.deepEqual([j.state, j.machine, j.attempt, j.losses], ['running', 'm1', 1, 0]);
+  w.T += 89 * SEC;
+  w.q.tick([], 0);
+  assert.equal((await w.job(id)).state, 'running');
+  w.T += 2 * SEC;
+  w.q.tick([], 0); // the machine really is gone
+  j = await w.job(id);
+  assert.deepEqual([j.state, j.losses], ['queued', 1]);
+});
+
+test('each tick says how long the server stood still before it', async (t) => {
+  const { ticker } = await import('../server.mjs');
+  const at = [0, 20, 90_040, 90_060]; // what the clock says at the start and at each tick
+  const said = [];
+  const timer = ticker((gone, away) => said.push([gone, away]), { every: 20, now: () => at.shift() ?? 0, missing: () => ['a:1'] });
+  t.after(() => clearInterval(timer));
+  for (const end = Date.now() + 10_000; said.length < 3 && Date.now() < end;) await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(said.slice(0, 3), [[['a:1'], 0], [['a:1'], 90_000], [['a:1'], 0]]);
+});
+
 test('an address that goes while the server listens on it is missing too (#418)', async () => {
   const { missing } = await import('../server.mjs');
   const nets = { lo: [{ address: '127.0.0.1' }], ts: [{ address: '100.64.0.1' }] };

@@ -28,7 +28,7 @@ Every route of the server.
 | `GET /?lane=&machine=&kind=` | open | the page (`page.mjs`), see [The page](page.md) |
 
 **Jobs and runs.** Every claim is a new attempt, and only the current attempt's beats and results count.
-- A machine silent for 90 s loses its jobs. That clock starts again when the server starts, so a server restart loses nothing.
+- A machine silent for 90 s loses its jobs. That clock starts again when the server starts, and when it comes back after standing still itself for 30 s or more (a busy drive, a sleeping computer), so neither loses anything.
 - A lost job is requeued; if it is lost a second time, it fails.
 - A gate, a CI hold, a mobile build or a pinned job is never requeued: it waits as `lost` until its worker says whether it still runs.
 - A requeued job whose old worker comes back before anyone else took it goes on as the original. If someone else took it, the old copy is told to stop.
