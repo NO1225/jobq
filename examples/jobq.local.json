@@ -1,0 +1,26 @@
+{
+  "box": {
+    "os": "linux",
+    "worker": "examples/worker-linux.json",
+    "service": true,
+    "linger": true,
+    "ci": true,
+    "slice": { "cpuQuota": "1400%" },
+    "env": { "JOBQ_URL": "http://queue-host:8800", "JOBQ_CI_RUNNER_DIR": "/home/ci/actions-runner" },
+    "cli": { "tokenFile": "~/.jobq-token" }
+  },
+  "mini": {
+    "os": "mac",
+    "worker": "examples/worker-mac.json",
+    "service": true,
+    "cli": { "bin": "~/bin", "url": "http://queue-host:8800" }
+  },
+  "win": {
+    "os": "windows",
+    "dir": "C:/jobq",
+    "server": { "data": "C:/jobq/data", "config": "local/config.json", "listen": "127.0.0.1:8800" },
+    "worker": "examples/worker-windows.json",
+    "service": true,
+    "cli": {}
+  }
+}

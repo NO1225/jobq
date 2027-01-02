@@ -1,0 +1,5 @@
+node_modules/
+*.log
+# This machine's own config: the server's, the workers', the installer's (see examples/).
+local/
+/jobq.local.json

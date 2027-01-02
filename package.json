@@ -1,0 +1,9 @@
+{
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  },
+  "license": "MIT",
+  "name": "jobq",
+  "private": true,
+  "type": "module"
+}

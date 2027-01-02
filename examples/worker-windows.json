@@ -1,0 +1,20 @@
+{
+  "machine": "win",
+  "url": "http://127.0.0.1:8800",
+  "tokenFile": "C:/jobq/win/worker-token",
+  "home": "C:/jobq/win",
+  "runner": "docker",
+  "bash": "C:/Program Files/Git/usr/bin/bash.exe",
+  "docker": {
+    "image": "app-runner",
+    "imageFiles": ["tools/runner/Dockerfile", "package-lock.json"],
+    "imageLabel": "app-runner=1",
+    "volumes": ["app-runner-cache:/cache"],
+    "env": { "CI": "", "RUNNER_TIMEOUT": "$JOBQ_TIMEOUT" },
+    "memory": "8g",
+    "pids": 4096
+  },
+  "prelude": "C:/jobq/win/job-env.sh",
+  "vitals": "windows",
+  "temps": "C:/ProgramData/app/temps.json"
+}

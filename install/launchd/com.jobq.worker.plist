@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.jobq.worker</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@NODE@</string>
+    <string>--no-warnings</string>
+    <string>@JOBQ_DIR@/worker.mjs</string>
+    <string>@WORKER_CONFIG@</string>
+  </array>
+  <key>WorkingDirectory</key><string>@JOBQ_DIR@</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>@PATH@</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <!-- A stopped worker leaves its runs alone: a restarted one picks them up again (#91). -->
+  <key>AbandonProcessGroup</key><true/>
+  <!-- Unset (= Standard) lets macOS coalesce the worker's and its jobs' timers: a 5 ms sleep took ~44 ms (#169). Interactive = an app's limits. -->
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>@LOG@</string>
+  <key>StandardErrorPath</key><string>@LOG@</string>
+</dict>
+</plist>

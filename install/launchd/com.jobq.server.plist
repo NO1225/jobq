@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.jobq.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@NODE@</string>
+    <string>--no-warnings=ExperimentalWarning</string>
+    <string>@JOBQ_DIR@/server.mjs</string>
+  </array>
+  <key>WorkingDirectory</key><string>@JOBQ_DIR@</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>@PATH@</string>
+    <key>JOBQ_DATA</key><string>@JOBQ_DATA@</string>
+    <key>JOBQ_CONFIG</key><string>@JOBQ_CONFIG@</string>
+    <key>JOBQ_LISTEN</key><string>@JOBQ_LISTEN@</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>@LOG@</string>
+  <key>StandardErrorPath</key><string>@LOG@</string>
+</dict>
+</plist>

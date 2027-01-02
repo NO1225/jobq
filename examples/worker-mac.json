@@ -1,0 +1,12 @@
+{
+  "machine": "mini",
+  "url": "http://queue-host:8800",
+  "tokenFile": "~/queue/worker-token",
+  "home": "~/queue/worker",
+  "runner": "plain",
+  "bash": "/opt/homebrew/bin/bash",
+  "env": { "PATH": "/opt/homebrew/bin:$PATH" },
+  "tmp": "~/queue/tmp",
+  "prelude": "~/queue/job-env.sh",
+  "vitals": "mac"
+}

@@ -1,0 +1,12 @@
+{
+  "machine": "box",
+  "url": "http://queue-host:8800",
+  "tokenFile": "~/queue/worker-token",
+  "home": "~/queue/worker",
+  "runner": "systemd",
+  "bash": "bash",
+  "tmp": "~/queue/tmp",
+  "prelude": "/etc/jobq/job-env.sh",
+  "secrets": { "deploy": "~/.deploy-secrets" },
+  "vitals": "linux"
+}

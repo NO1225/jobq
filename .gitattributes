@@ -1,0 +1,4 @@
+*.sh text eol=lf
+lit-html.js -text
+winjob.cs text eol=lf
+version.txt export-subst

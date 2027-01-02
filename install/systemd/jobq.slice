@@ -1,0 +1,6 @@
+[Unit]
+Description=jobq's runs and lane's holds: never more than this machine's budget together
+
+[Slice]
+CPUQuota=@CPU_QUOTA@
+@MEMORY@

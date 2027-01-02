@@ -1,0 +1,26 @@
+{
+  "ci": { "cmd": "/usr/local/libexec/jobq/jobq-ci-hold.sh" },
+  "tokens": [
+    { "name": "agents", "role": "submit" },
+    { "name": "box", "role": "worker", "machine": "box" },
+    { "name": "ci-box", "role": "ci", "machine": "box" },
+    { "name": "mini", "role": "worker", "machine": "mini" },
+    { "name": "win", "role": "worker", "machine": "win" }
+  ],
+  "machines": [
+    {
+      "name": "box", "os": "linux", "budget": 14, "browserMax": 4, "speed": 1,
+      "push": "ssh://box",
+      "ssh": "box"
+    },
+    {
+      "name": "mini", "os": "mac", "budget": 8, "browserMax": 1, "speed": 1,
+      "never": ["gpu"],
+      "push": "ssh://mini",
+      "ssh": "mini"
+    },
+    {
+      "name": "win", "os": "linux", "budget": 4, "browserMax": 1, "speed": 1.5
+    }
+  ]
+}

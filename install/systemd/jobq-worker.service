@@ -1,0 +1,14 @@
+[Unit]
+Description=jobq worker (@MACHINE@): runs jobq's jobs and follows lane's holds
+After=network-online.target
+
+[Service]
+WorkingDirectory=@JOBQ_DIR@
+ExecStart=@NODE@ --no-warnings @JOBQ_DIR@/worker.mjs @WORKER_CONFIG@
+Restart=always
+RestartSec=5
+# A stop TERMs node only: the worker ends its own runs; the job scopes are units of their own.
+KillMode=process
+
+[Install]
+WantedBy=default.target
