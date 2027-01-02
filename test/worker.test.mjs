@@ -1664,17 +1664,23 @@ test('a second worker on a live worker\'s home does not start (#121 N9)', { time
   assert.doesNotMatch(b.out(), /worker for m1/);
 });
 
+// A run that burns 6 s of CPU time, however long that takes on a crowded machine, and then writes the share
+// of a core it got on average. Its peak is never under that: half of it leaves room for the run's two ends.
+const burn = (file) => `const t = Date.now(); while (process.cpuUsage().user < 6e6) for (let i = 0; i < 1e6; i++); fs.writeFileSync('${file}', String(6000 / (Date.now() - t)));`;
+const shareIn = (file) => Number(fs.readFileSync(file, 'utf8'));
+
 // #159: a plain run's beats carry its CPU use on every OS: on Windows from its Job Object, elsewhere
 // from /proc or ps. Its peak reaches the job, as #156's idle flag and the 5-minute hold rule read it.
 test('a plain run that keeps a core busy reports its CPU use: its peak reaches the job, on every OS (#159)', { timeout: 60_000 }, async (t) => {
   const w = await world(t);
   await w.on('m1');
   worker(t, w);
-  const id = (await w.submit({ cmd: 'node -e "const t = Date.now(); while (Date.now() - t < 6000);"' })).json.id;
+  const burnt = path.join(tmp(t, 'peak'), 'burnt').replace(/\\/g, '/');
+  const id = (await w.submit({ cmd: `node -e "${burn(burnt)}"` })).json.id;
   await settled(w, id);
   const j = await w.job(id);
   assert.equal(j.state, 'done', JSON.stringify(j));
-  assert.ok(j.peak >= 0.5, `peak ${j.peak}`);
+  assert.ok(j.peak >= shareIn(burnt) / 2, `peak ${j.peak}, its share ${shareIn(burnt)}`);
   // Its history row keeps its whole CPU time: 6 s of one core, and what starting node takes.
   const { cpu_s, waits } = w.q.db.prepare('SELECT cpu_s, waits FROM history WHERE job = ?').get(id);
   assert.ok(cpu_s >= 3 && cpu_s < 12, `cpu_s ${cpu_s}`);
@@ -1688,13 +1694,13 @@ test('a run picked up by a new worker keeps the peak and the CPU time the last o
   const d = tmp(t, 'peak-kept');
   const f = (n) => path.join(d, n).replace(/\\/g, '/');
   const a = worker(t, w);
-  // Busy for 6 s, then all but idle while the new worker looks.
-  const id = (await w.submit({ cmd: `node -e "const t = Date.now(); while (Date.now() - t < 6000); fs.writeFileSync('${f('burnt')}', ''); const i = setInterval(() => fs.existsSync('${f('go')}') && clearInterval(i), 200)"` })).json.id;
+  // Busy for 6 s of CPU time, then all but idle while the new worker looks.
+  const id = (await w.submit({ cmd: `node -e "${burn(f('burnt'))} const i = setInterval(() => fs.existsSync('${f('go')}') && clearInterval(i), 200)"` })).json.id;
   await w.until(async () => fs.existsSync(f('burnt')), 40_000);
   a.p.kill('SIGTERM');
   await w.until(async () => a.p.exitCode !== null || a.p.signalCode !== null, 20_000);
   const [saw] = JSON.parse(fs.readFileSync(path.join(a.home, 'state.json'), 'utf8')).runs;
-  assert.ok(saw.peak >= 0.5 && saw.used >= 2, `saved: peak ${saw.peak}, used ${saw.used}`);
+  assert.ok(saw.peak >= shareIn(f('burnt')) / 2 && saw.used >= 2, `saved: peak ${saw.peak}, used ${saw.used}, its share ${shareIn(f('burnt'))}`);
   const b = worker(t, w, { name: 'w2', home: a.home });
   await w.until(async () => /picked up again/.test(b.out()), 20_000);
   fs.writeFileSync(f('go'), '');
