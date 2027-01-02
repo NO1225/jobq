@@ -145,6 +145,13 @@ export function loadConfig(file) {
       if (!m.never.includes('gpu')) m.never.push('gpu');
     } else if (m.never.includes('gpu')) delete m.gpuPages; // none for a job that only prefers one either (#401)
   }
+  // How long kept files stay: { "days": 14, "repos": ["owner/repo"] } (repos: these only; left out: every one).
+  // Without it they stay for good.
+  if (c.keptFiles !== undefined) {
+    const { days, repos, ...more } = c.keptFiles ?? {};
+    if (!(Number.isFinite(days) && days >= 1) || Object.keys(more).length || (repos !== undefined && !(Array.isArray(repos) && repos.length && repos.every((r) => /^[\w.-]+\/[\w.-]+$/.test(r)))))
+      throw new Error('keptFiles: { "days": 14, "repos": ["owner/repo"] }: 1 day or more; repos: only theirs go (leave it out for every repo)');
+  }
   c.tokens ??= [];
   // #87 PR C: lane is gone, and with it its holds' token and kinds rules.
   if (c.kinds !== undefined) throw new Error("kinds: lane is gone (#87), and these were its holds' kinds: remove it");
@@ -166,6 +173,12 @@ export function ticker(tick, { every = 5_000, now = Date.now, missing = () => []
     last = t;
     tick(missing(), away);
   }, every);
+}
+
+// The jobs whose kept files go: ended over `days` ago, of one of `repos` (none named: any), not marked to
+// stay (files 2, `jobq files keep`). The oldest first.
+export function oldFiles(db, { days, repos }, t) {
+  return db.prepare('SELECT id, repo, lane, key, ended FROM jobs WHERE files = 1 AND ended < ? ORDER BY ended').all(t - days * 86_400_000).filter((j) => !repos || repos.includes(j.repo));
 }
 
 // Each time the event loop could not run for over `over` ms, one line: how long, and the requests under
@@ -1397,6 +1410,29 @@ export function createServer({ data, config, now = Date.now, keeper = false, log
     });
   }
 
+  // Once a day, and after the server's start: kept files past config.keptFiles go, one after the other beside
+  // everything else. The file first: cut off in between, the next turn finds the row again. Job and log stay.
+  const filesOf = (id) => path.join(data, 'files', `${id}.tar.gz`);
+  let sweptOn = null;
+  let sweep = Promise.resolve();
+  async function sweepFiles(t) {
+    let n = 0, size = 0;
+    for (const { id } of oldFiles(db, config.keptFiles, t)) {
+      if (closing.signal.aborted) break;
+      const f = filesOf(id);
+      if (db.prepare('SELECT files FROM jobs WHERE id = ?').get(id).files !== 1) continue; // marked meanwhile
+      const bytes = (await fs.promises.stat(f).catch(() => null))?.size ?? 0;
+      if (closing.signal.aborted) break;
+      const why = await fs.promises.rm(f, { force: true }).then(() => null, (e) => e.message);
+      if (closing.signal.aborted) break;
+      if (why) { log(`kept files of job ${id} did not go, tried again tomorrow: ${why}`); continue; } // the others still do
+      setJob(id, { files: 0 });
+      n++;
+      size += bytes;
+    }
+    log(`kept files: ${n ? `${n} went, ${(size / 1e9).toFixed(2)} GB` : 'none to go'} (their jobs ended over ${config.keptFiles.days} days ago)`);
+  }
+
   // Every 5 s: silent machines, jobs past their max time, the keeper.
   // missing: the server's addresses that are not there. It hears no machine that comes by one of
   // them, so nobody's silence counts until all are (#418). away: how long the server itself stood still
@@ -1407,6 +1443,11 @@ export function createServer({ data, config, now = Date.now, keeper = false, log
     if (missing.length || away >= ONLINE) serverStart = t;
     notThere = missing.length ? { addresses: missing, since: notThere?.since ?? t } : null;
     alert.look(stands(t), open);
+    const today = new Date(t).toDateString();
+    if (config.keptFiles && today !== sweptOn) {
+      sweptOn = today;
+      sweep = sweep.then(() => sweepFiles(t)).catch((e) => log(`kept files: ${e.message}`));
+    }
     tx(() => {
       for (const m of config.machines) {
         if (t - Math.max(mrow(m.name).last_beat ?? 0, serverStart) < LOST) continue;
@@ -1619,12 +1660,23 @@ export function createServer({ data, config, now = Date.now, keeper = false, log
       else if (at === here()) fs.appendFileSync(part, body);
       const have = here();
       if (have < of) return [200, { id, have }];
-      fs.renameSync(part, path.join(data, 'files', `${id}.tar.gz`));
+      fs.renameSync(part, filesOf(id));
       setJob(id, { files: 1 });
       return [200, { id, files: true, have }];
     }],
+    // Marked, they stay past config.keptFiles; { "keep": false } takes the mark off.
+    ['POST', /^\/api\/jobs\/(\d+)\/files$/, async (req, id) => {
+      role(req, 'submit');
+      const { keep } = await json(req);
+      if (typeof keep !== 'boolean') throw bad('keep: true or false');
+      return [200, tx(() => {
+        if (!jobOr404(id).files) throw new HttpError(409, `job ${id} has no kept files`);
+        setJob(id, { files: keep ? 2 : 1 });
+        return { id, keep };
+      })];
+    }],
     ['GET', /^\/api\/jobs\/(\d+)\/files$/, async (req, id) => {
-      const f = path.join(data, 'files', `${id}.tar.gz`);
+      const f = filesOf(id);
       if (!fs.existsSync(f)) throw new HttpError(404, 'no files');
       return [200, fs.readFileSync(f), { 'content-type': 'application/gzip', 'x-content-type-options': 'nosniff' }];
     }],
@@ -1681,7 +1733,7 @@ export function createServer({ data, config, now = Date.now, keeper = false, log
   for (const { repo, sha } of db.prepare("SELECT DISTINCT repo, sha FROM jobs WHERE state = 'queued' AND fetching IS NOT NULL").all()) fetchFor(repo, sha);
   const close = async () => {
     closing.abort();
-    await Promise.allSettled([...fetches.values(), ...refreshing.values()]);
+    await Promise.allSettled([...fetches.values(), ...refreshing.values(), sweep]);
     await new Promise((r) => (server.close(() => (db.close(), r())), server.closeAllConnections()));
   };
   return { server, handler, db, tick, alerted: alert.done, inFlight, close };

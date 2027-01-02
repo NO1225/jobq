@@ -34,6 +34,8 @@ const HELP = `jobq: one job queue for every machine.
   jobq wait <id>                  follow a job and exit with its exit code
   jobq cancel <id>                a job of your own lane; another lane's only on purpose, with
                                   --lane <its lane>; a landing (kind gate) only by its own lane
+  jobq files keep|let-go <id>…    its kept files stay though the server takes old ones away, or no
+                                  longer do
   jobq machine on|off <name> [--now]
   jobq machine probe <name> --lane <lane> [submit options] -- <command...>
                                   only to prove a machine's setup (ffmpeg there, a new SDK):
@@ -537,6 +539,15 @@ async function main(argv) {
         if (!Number.isInteger(id)) die('jobq cancel <id> [--lane <its lane, when it is not yours>]');
         const r = await api('POST', `/api/jobs/${id}/cancel`, { auth: true, body: { from: process.env.JOBQ_LANE || undefined, session: session(), lane: opts.lane } });
         console.log(`job ${id}: ${r.state}`);
+        return 0;
+      }
+      case 'files': {
+        const [what, ...ids] = rest;
+        if (!['keep', 'let-go'].includes(what) || !ids.length || !ids.every((x) => /^\d+$/.test(x))) die('jobq files keep|let-go <id>…');
+        for (const id of ids) {
+          await api('POST', `/api/jobs/${id}/files`, { auth: true, body: { keep: what === 'keep' } });
+          console.log(`job ${id}: its kept files ${what === 'keep' ? 'stay' : 'go when their time is over'}`);
+        }
         return 0;
       }
       case 'machine': {

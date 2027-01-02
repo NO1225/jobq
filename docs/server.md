@@ -13,7 +13,9 @@ node --no-warnings=ExperimentalWarning server.mjs
 - `JOBQ_DATA` (default `local/data` beside the server) holds:
   - `jobq.db`;
   - `logs/<id>-<attempt>.log`;
-  - `files/<id>.tar.gz`;
+  - `files/<id>.tar.gz`: kept files. They stay for good, unless the config says how long: `"keptFiles": { "days": 14, "repos": ["owner/repo"] }` (`repos`: only theirs go; left out, every repo's).
+    Then, once a day and after a start, the server takes away those of jobs that ended longer ago, with one line in its log. The job and its log stay.
+    `jobq files keep <id>` marks a job whose files stay all the same; `jobq files let-go <id>` takes the mark off;
   - `mirrors/<owner>__<repo>.git`;
   - `tokens.json`.
 - At start the server makes `JOBQ_DATA`, `tokens.json`, `jobq.db` and its WAL files (`jobq.db-wal`, `jobq.db-shm`) its user's alone (#141, #153): on Linux and macOS 0700 and 0600; on Windows exactly its user and SYSTEM, full control, nothing inherited, nobody else, by the same helper as the worker's (`ownonly.mjs`).

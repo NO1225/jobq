@@ -263,6 +263,12 @@ test('cancel, log, status, machine on and off', async (t) => {
   const w = await world(t);
   await cli(w, submitArgs('--', 'npx vp test'));
   assert.match((await cli(w, ['cancel', '1'])).out, /job 1: cancelled/);
+  assert.match((await cli(w, ['files', 'keep', '1'])).err, /job 1 has no kept files/);
+  w.q.db.exec('UPDATE jobs SET files = 1 WHERE id = 1');
+  assert.match((await cli(w, ['files', 'keep', '1'])).out, /job 1: its kept files stay/);
+  assert.equal(w.q.db.prepare('SELECT files FROM jobs WHERE id = 1').get().files, 2);
+  assert.match((await cli(w, ['files', 'let-go', '1'])).out, /job 1: its kept files go when their time is over/);
+  assert.match((await cli(w, ['files', '1'])).err, /jobq files keep\|let-go <id>/);
   assert.match((await cli(w, ['machine', 'on', 'm2'])).out, /m2: on/);
   const m2off = (await cli(w, ['machine', 'off', 'm2', '--now'])).out;
   assert.match(m2off, /goes back in the queue/);

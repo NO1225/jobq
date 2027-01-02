@@ -516,6 +516,55 @@ test('kept files: uploaded by the current run, downloaded by anyone', async (t) 
   assert.equal(await (await fetch(`${w.base}/api/jobs/${id}/files`)).text(), 'tgz');
 });
 
+// An ended job with kept files, as the sweep finds it: its row and its file.
+const keptJob = async (w, days, repo = 't/repo') => {
+  const id = (await w.submit()).json.id;
+  w.q.db.prepare("UPDATE jobs SET state = 'done', attempt = 1, exit = 0, files = 1, ended = ?, repo = ? WHERE id = ?").run(w.T - days * 86_400_000, repo, id);
+  fs.writeFileSync(path.join(w.data, 'files', `${id}.tar.gz`), 'tgz');
+  fs.writeFileSync(path.join(w.data, 'logs', `${id}-1.log`), 'its log');
+  return id;
+};
+const keptNow = async (w, ids) => Promise.all(ids.map(async (id) => [(await w.job(id)).files, (await fetch(`${w.base}/api/jobs/${id}/files`)).status]));
+
+test('config.keptFiles: the files of jobs that ended longer ago go once a day; job, log, a marked one and other repos stay', async (t) => {
+  const said = [];
+  const w = await world(t, { log: (l) => said.push(l) });
+  const swept = () => said.filter((l) => /^kept files: /.test(l));
+  const ids = [await keptJob(w, 15), await keptJob(w, 13), await keptJob(w, 15), await keptJob(w, 15, 'else/where')];
+  const all = [[true, 200], [true, 200], [true, 200], [true, 200]];
+  // Nothing set: nothing goes.
+  w.q.tick();
+  await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual([await keptNow(w, ids), swept()], [all, []]);
+  assert.equal((await w.api('POST', `/api/jobs/${ids[2]}/files`, { keep: true })).status, 401);
+  assert.deepEqual((await w.api('POST', `/api/jobs/${ids[2]}/files`, { keep: true }, 'agents')).json, { id: ids[2], keep: true });
+  w.config.keptFiles = { days: 14, repos: ['t/repo'] };
+  w.q.tick();
+  await w.until(() => swept().length === 1);
+  assert.deepEqual(await keptNow(w, ids), [[false, 404], ...all.slice(1)]);
+  assert.match(swept()[0], /^kept files: 1 went, 0\.00 GB \(their jobs ended over 14 days ago\)$/);
+  assert.equal((await w.job(ids[0])).state, 'done');
+  assert.equal(await (await fetch(`${w.base}/api/jobs/${ids[0]}/log`)).text(), 'its log');
+  assert.equal((await w.api('POST', `/api/jobs/${ids[0]}/files`, { keep: true }, 'agents')).status, 409); // gone is gone
+  // The same day: no second turn. The mark off, two days later: it goes, and the one that is old by then.
+  w.q.tick();
+  await w.api('POST', `/api/jobs/${ids[2]}/files`, { keep: false }, 'agents');
+  w.T += 2 * 86_400_000;
+  w.q.tick();
+  await w.until(() => swept().length === 2);
+  assert.deepEqual(await keptNow(w, ids), [[false, 404], [false, 404], [false, 404], [true, 200]]);
+  // One that cannot be taken away (a folder stands there) holds up no other.
+  const [stuck, next] = [await keptJob(w, 16), await keptJob(w, 15)];
+  const f = path.join(w.data, 'files', `${stuck}.tar.gz`);
+  fs.rmSync(f);
+  fs.mkdirSync(f);
+  w.T += 86_400_000;
+  w.q.tick();
+  await w.until(() => swept().length === 3);
+  assert.deepEqual([(await w.job(stuck)).files, (await w.job(next)).files], [true, false]);
+  assert.ok(said.some((l) => l.startsWith(`kept files of job ${stuck} did not go`)), said.join('\n'));
+});
+
 // A file that comes in pieces: one lost on the way is sent again, never the ones before it.
 test('kept files in pieces: the server says how much it has, and is given the rest only', async (t) => {
   const w = await world(t);
@@ -1026,6 +1075,8 @@ test('no lane holds (#87): /api/holds is gone, a config with a hold token or kin
   };
   assert.equal(loadConfig(cfg({})).tokens.length, 1);
   assert.throws(() => loadConfig(cfg({ tokens: [{ name: 'h1', role: 'hold', machine: 'm1' }] })), /^Error: token h1: role hold: lane is gone \(#87\): remove the token, and its value in tokens\.json$/);
+  assert.deepEqual(loadConfig(cfg({ keptFiles: { days: 14, repos: ['o/r'] } })).keptFiles, { days: 14, repos: ['o/r'] });
+  for (const keptFiles of [null, {}, { days: 0 }, { days: '14' }, { days: 14, repos: [] }, { days: 14, repos: ['r'] }, { days: 14, repo: ['o/r'] }]) assert.throws(() => loadConfig(cfg({ keptFiles })), /^Error: keptFiles: /);
   assert.throws(() => loadConfig(cfg({ kinds: [] })), /^Error: kinds: lane is gone \(#87\), and these were its holds' kinds: remove it$/);
   // Holds a server before PR C took: a waiting one is cancelled at the next start, and never claimed;
   // one that ended stays as it was.

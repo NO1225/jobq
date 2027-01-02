@@ -13,6 +13,7 @@ Every route of the server.
 | `POST /api/ci/hold` | ci | `{ runner, repo, job }` → a top-priority, 6-core `ci` job pinned to the token's machine, keyed `ci-<runner>`. |
 | `POST /api/machines/:name/probe` | submit | a setup proof (#68: ffmpeg there, a new SDK): the submit body, run only on that machine (a pinned job: never requeued). Not with `same` or `exclusive`; 404 for a machine not in the config. The one job that names its machine. |
 | `POST /api/jobs/:id/cancel` | submit, ci (own hold); open (a JSON request) for the page. The CLI's body `{ from?, session?, lane? }` says who asks: another lane's job is refused without `lane`, a landing always (#431) | waiting → cancelled; on a machine → stopping. The page (no token) never cancels a CI hold, nor a gate on a machine (409). |
+| `POST /api/jobs/:id/files` | submit | `{ "keep": true }`: its kept files stay past the config's `keptFiles`; `false` takes the mark off. 409 when it has none. |
 | `POST /api/jobs/:id/front` | open (a JSON request) | a waiting job goes before all others of its priority (the latest move first). 409 when it is not waiting. |
 | `POST /api/lanes/:lane/pause`, `/resume` | open (a JSON request) | a paused lane's waiting jobs stay queued and none start; the planner skips them, and a submit there says "lane paused". Lane `ci` cannot be paused (409): every CI job waits on it. |
 | `GET /api/jobs?since=<ms>&lane=&machine=&kind=` | open | every job sent since then that matches, whatever became of it, short: no command, no plan; `files` says whether it kept any. |
